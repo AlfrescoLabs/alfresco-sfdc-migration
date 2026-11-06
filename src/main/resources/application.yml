@@ -1,0 +1,52 @@
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    url: jdbc:sqlite:${migration.ledger-file:ledger.db}
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      maximum-pool-size: 1   # SQLite allows one writer; keeps ledger writes serialized
+  sql:
+    init:
+      mode: always
+
+# Alfresco SDK connection. Credentials come from the environment, never from this file.
+content:
+  service:
+    url: ${ALFRESCO_URL:http://localhost:8080}
+    path: /alfresco/api/-default-/public/alfresco/versions/1
+    security:
+      basicAuth:
+        username: ${ALFRESCO_USERNAME:}
+        password: ${ALFRESCO_PASSWORD:}
+
+migration:
+  ledger-file: ledger.db
+  spool-dir: spool
+  salesforce:
+    client-id: ${SFDC_CLIENT_ID:}
+    client-secret: ${SFDC_CLIENT_SECRET:}
+    token-url: ${SFDC_TOKEN_URL:}      # https://<mydomain>.my.salesforce.com/services/oauth2/token
+  verify:
+    sample-rate: 0.05
+    deep: false
+  exclusions:
+    extensions: []
+    max-file-size-bytes: 0             # 0 = no limit
+    content-document-ids: []
+  variables:
+    site: salesforce
+  rules:
+    Account:
+      parent-path: /Company Home/Sites/{site}/documentLibrary/{objectFolder}
+    Case:
+      parent-path: /Company Home/Sites/{site}/documentLibrary/{objectFolder}
+      name-field: CaseNumber
+  sources:
+    - name: accounts
+      sobject: Account
+      where: ""
+      include-ids: []
+      exclude-ids: []
+      exclude-where: ""
+      content: [FILES, ATTACHMENTS]

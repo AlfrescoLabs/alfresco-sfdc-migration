@@ -1,0 +1,9 @@
+target/
+.DS_Store
+.idea/
+*.iml
+*.db
+*.db-wal
+*.db-shm
+spool/
+application-local.yml
