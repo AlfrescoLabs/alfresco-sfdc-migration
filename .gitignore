@@ -6,4 +6,5 @@ target/
 *.db-wal
 *.db-shm
 spool/
+reports/
 application-local.yml

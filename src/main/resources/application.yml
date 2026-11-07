@@ -23,6 +23,7 @@ content:
 migration:
   ledger-file: ledger.db
   spool-dir: spool
+  report-dir: reports
   salesforce:
     client-id: ${SFDC_CLIENT_ID:}
     client-secret: ${SFDC_CLIENT_SECRET:}

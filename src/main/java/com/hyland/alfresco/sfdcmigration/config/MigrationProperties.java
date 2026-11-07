@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record MigrationProperties(
         @DefaultValue("ledger.db") String ledgerFile,
         @DefaultValue("spool") String spoolDir,
+        @DefaultValue("reports") String reportDir,
         @DefaultValue Salesforce salesforce,
         @DefaultValue Verify verify,
         @DefaultValue Exclusions exclusions,

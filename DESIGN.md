@@ -45,6 +45,15 @@ Because phase 1 puts nothing on the file nodes, the ledger carries the idempoten
 
 Download to a spool directory, bounded worker pool, size cap. MD5 is computed while downloading. The file is deleted once the item is `VERIFIED`.
 
+### Content transfer modes
+Library limits found: `spring-salesforce` `getBlob` and the Alfresco SDK `updateNodeContent` both hold the whole file as a `byte[]`, and the SDK's `createNode` has no multipart upload. Both modes are supported behind a `ContentStore` interface, selected by `migration.transfer.mode`:
+
+- `STREAMING`: Salesforce `downloadBlob(...)` (new in `spring-salesforce`, branch `feature/streaming-blob-download`) writes to the spool; Alfresco content is PUT from the spool with a Spring `RestClient`, no heap limit.
+- `IN_MEMORY`: Salesforce `getBlob(...)` and the SDK `createNode` + `updateNodeContent`. Simple, but bounded by heap.
+- `AUTO` (default): files at or below `migration.transfer.in-memory-max-bytes` use `IN_MEMORY`; larger files use `STREAMING`.
+
+The SDK is still used for folders, node lookup and properties in every mode.
+
 ## 4. Ledger and restart (SQLite)
 
 Tables: `run`, `source_record` (parent record, resolved folder path/nodeId), `item`.

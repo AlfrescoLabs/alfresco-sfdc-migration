@@ -1,0 +1,42 @@
+package com.hyland.alfresco.sfdcmigration.service;
+
+import java.nio.file.Path;
+import java.util.Map;
+
+import org.springframework.stereotype.Service;
+
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult;
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryService;
+import com.hyland.alfresco.sfdcmigration.ledger.ItemState;
+import com.hyland.alfresco.sfdcmigration.ledger.LedgerRepository;
+import com.hyland.alfresco.sfdcmigration.report.DryRunReportWriter;
+
+/**
+ * The migration's entry points. The CLI today, and REST or a UI later, are thin callers of this class.
+ */
+@Service
+public class MigrationService {
+
+    public record DryRun(DiscoveryResult result, Path report) {
+    }
+
+    private final DiscoveryService discovery;
+    private final DryRunReportWriter reportWriter;
+    private final LedgerRepository ledger;
+
+    public MigrationService(DiscoveryService discovery, DryRunReportWriter reportWriter, LedgerRepository ledger) {
+        this.discovery = discovery;
+        this.reportWriter = reportWriter;
+        this.ledger = ledger;
+    }
+
+    /** Resolves the plan and writes a CSV of what a run would do. Changes nothing in Salesforce, Alfresco or the ledger. */
+    public DryRun dryRun() {
+        DiscoveryResult result = discovery.discover();
+        return new DryRun(result, reportWriter.write(result));
+    }
+
+    public Map<ItemState, Long> status() {
+        return ledger.countByState();
+    }
+}
