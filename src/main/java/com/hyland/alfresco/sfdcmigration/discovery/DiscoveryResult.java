@@ -21,7 +21,7 @@ public record DiscoveryResult(
     /** One file version or attachment for one record. skipReason is null when it will be migrated. */
     public record Item(
             String source, String recordId, Kind kind, String sfId, String contentDocumentId,
-            String title, String extension, long sizeBytes, String sfChecksum, String skipReason) {
+            int versionNumber, String title, String extension, long sizeBytes, String sfChecksum, String skipReason) {
 
         public String fileName() {
             return extension == null || extension.isBlank() ? title : title + "." + extension;

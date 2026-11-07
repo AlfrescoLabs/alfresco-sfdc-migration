@@ -16,6 +16,7 @@ public record MigrationProperties(
         @DefaultValue("reports") String reportDir,
         @DefaultValue Salesforce salesforce,
         @DefaultValue Verify verify,
+        @DefaultValue Transfer transfer,
         @DefaultValue Exclusions exclusions,
         @DefaultValue Map<String, String> variables,
         @DefaultValue Map<String, Rule> rules,
@@ -25,6 +26,30 @@ public record MigrationProperties(
     }
 
     public record Verify(@DefaultValue("0.05") double sampleRate, @DefaultValue("false") boolean deep) {
+    }
+
+    public enum TransferMode {
+        /** Small files through the SDK (byte[]), larger ones streamed. */
+        AUTO,
+        /** Always stream from the spool with RestClient. */
+        STREAMING,
+        /** Always use the SDK (whole file in memory). */
+        IN_MEMORY
+    }
+
+    /** How content reaches Alfresco, and when to stop a run that is clearly broken. */
+    public record Transfer(
+            @DefaultValue("AUTO") TransferMode mode,
+            @DefaultValue("10485760") long inMemoryMaxBytes,
+            @DefaultValue("25") int maxConsecutiveFailures) {
+
+        public boolean streaming(long sizeBytes) {
+            return switch (mode) {
+                case STREAMING -> true;
+                case IN_MEMORY -> false;
+                case AUTO -> sizeBytes > inMemoryMaxBytes;
+            };
+        }
     }
 
     public record Exclusions(

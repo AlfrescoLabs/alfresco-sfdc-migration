@@ -6,11 +6,11 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
+import com.hyland.alfresco.sfdcmigration.service.MigrationPipeline;
 import com.hyland.alfresco.sfdcmigration.service.MigrationService;
 
 /**
  * Dispatches the first non-option argument: status | dry-run | run | retry-failed.
- * Only status and dry-run are implemented so far.
  */
 @Component
 public class CommandRunner implements ApplicationRunner {
@@ -28,8 +28,8 @@ public class CommandRunner implements ApplicationRunner {
         switch (command) {
             case "status" -> printStatus();
             case "dry-run" -> printDryRun();
-            case "run", "retry-failed" ->
-                    throw new UnsupportedOperationException("'" + command + "' is not implemented yet");
+            case "run" -> printSummary(migration.run());
+            case "retry-failed" -> printSummary(migration.retryFailed());
             default -> throw new IllegalArgumentException(
                     "Unknown command '" + command + "'. Use: status | dry-run | run | retry-failed");
         }
@@ -37,6 +37,14 @@ public class CommandRunner implements ApplicationRunner {
 
     private void printStatus() {
         migration.status().forEach((state, n) -> System.out.printf("%-11s %d%n", state, n));
+    }
+
+    private void printSummary(MigrationPipeline.Summary summary) {
+        summary.counts().forEach((state, n) -> System.out.printf("%-11s %d%n", state, n));
+        System.out.printf("Folders failed: %d%n", summary.failedFolders());
+        if (summary.aborted()) {
+            System.out.println("Run aborted: too many consecutive failures. See the log; fix the cause, then run retry-failed.");
+        }
     }
 
     private void printDryRun() {

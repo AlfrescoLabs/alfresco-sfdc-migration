@@ -6,10 +6,18 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult;
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult.Failure;
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult.Folder;
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult.Item;
+import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult.Kind;
 
 class LedgerRepositoryTest {
 
@@ -19,30 +27,78 @@ class LedgerRepositoryTest {
     private LedgerRepository newLedger() {
         var ds = new DriverManagerDataSource("jdbc:sqlite:" + dir.resolve("ledger.db"));
         new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
-        return new LedgerRepository(JdbcClient.create(ds));
+        return new LedgerRepository(JdbcClient.create(ds), new TransactionTemplate(new DataSourceTransactionManager(ds)));
+    }
+
+    private static DiscoveryResult discovery() {
+        var r = new DiscoveryResult();
+        r.folders().add(new Folder("accounts", "Account", "001A", "Acme", "/Company Home/x/Acme"));
+        r.items().add(new Item("accounts", "001A", Kind.FILE, "068A", "069A", 1, "a", "pdf", 10, "md5", null));
+        r.items().add(new Item("accounts", "001A", Kind.FILE, "068B", "069B", 1, "b", "exe", 5, "md5", "EXTENSION_EXCLUDED"));
+        r.failures().add(new Failure("accounts", "Account", "001B", "PATH_RESOLUTION: no value"));
+        return r;
     }
 
     @Test
-    void discoveryIsIdempotentAndCountedByState() {
+    void savingDiscoveryTwiceDoesNotDuplicateOrResetProgress() {
         LedgerRepository ledger = newLedger();
+        ledger.saveDiscovery(discovery());
+        ledger.setFolderReady("001A", "node-1");
+        long id = ledger.workItems().getFirst().id();
+        ledger.setDownloaded(id, "abc");
 
-        assertThat(ledger.addDiscovered("accounts", "001A", "FILE", "068A", "069A", "a", "pdf", 10L, "md5"))
-                .isTrue();
-        assertThat(ledger.addDiscovered("accounts", "001A", "FILE", "068A", "069A", "a", "pdf", 10L, "md5"))
-                .isFalse();
+        ledger.saveDiscovery(discovery());
 
-        assertThat(ledger.countByState().get(ItemState.DISCOVERED)).isEqualTo(1L);
-        assertThat(ledger.countByState().get(ItemState.VERIFIED)).isZero();
+        var counts = ledger.countByState();
+        assertThat(counts.get(ItemState.DOWNLOADED)).isEqualTo(1L);
+        assertThat(counts.get(ItemState.SKIPPED)).isEqualTo(1L);
+        assertThat(counts.get(ItemState.DISCOVERED)).isZero();
+        assertThat(ledger.workItems()).singleElement().satisfies(i -> {
+            assertThat(i.folderNodeId()).isEqualTo("node-1");
+            assertThat(i.fileName()).isEqualTo("a.pdf");
+        });
     }
 
     @Test
-    void failedStateIncrementsAttempts() {
+    void failedFoldersAndItemsCanBeReset() {
         LedgerRepository ledger = newLedger();
-        ledger.addDiscovered("accounts", "001A", "FILE", "068A", null, "a", "pdf", 1L, null);
+        ledger.saveDiscovery(discovery());
+        assertThat(ledger.foldersToPrepare()).singleElement()
+                .satisfies(f -> assertThat(f.folderPath()).isEqualTo("/Company Home/x/Acme"));
+        assertThat(ledger.countFailedFolders()).isEqualTo(1L); // the path-resolution failure
 
-        ledger.setState(1, ItemState.FAILED, "boom");
-
+        ledger.setFolderReady("001A", "node-1");
+        long id = ledger.workItems().getFirst().id();
+        ledger.setState(id, ItemState.FAILED, "boom");
         assertThat(ledger.countByState().get(ItemState.FAILED)).isEqualTo(1L);
         assertThat(ledger.countNonTerminal()).isEqualTo(1);
+
+        assertThat(ledger.resetFailedItems()).isEqualTo(1);
+        assertThat(ledger.countByState().get(ItemState.DISCOVERED)).isEqualTo(1L);
+    }
+
+    @Test
+    void versionHelpersFollowDocumentOrder() {
+        LedgerRepository ledger = newLedger();
+        var r = new DiscoveryResult();
+        r.folders().add(new Folder("s", "Account", "001A", "Acme", "/x/Acme"));
+        r.items().add(new Item("s", "001A", Kind.FILE, "068A", "069A", 1, "a", "pdf", 1, null, null));
+        r.items().add(new Item("s", "001A", Kind.FILE, "068B", "069A", 2, "a", "pdf", 2, null, null));
+        ledger.saveDiscovery(r);
+        ledger.setFolderReady("001A", "node-1");
+        var items = ledger.workItems();
+        var v1 = items.get(0);
+        var v2 = items.get(1);
+
+        assertThat(v1.versionNumber()).isEqualTo(1);
+        assertThat(ledger.earlierVersionPending(v2)).isTrue();
+        assertThat(ledger.previousVersionNodeId(v2)).isNull();
+
+        ledger.setUploaded(v1.id(), "n1");
+
+        assertThat(ledger.earlierVersionPending(v2)).isFalse();
+        assertThat(ledger.previousVersionNodeId(v2)).isEqualTo("n1");
+        assertThat(ledger.nodeIdUsed("n1")).isTrue();
+        assertThat(ledger.laterVersionUploaded(v1)).isFalse();
     }
 }

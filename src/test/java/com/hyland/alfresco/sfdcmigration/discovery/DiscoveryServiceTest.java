@@ -64,6 +64,7 @@ class DiscoveryServiceTest {
         return new MigrationProperties("ledger.db", "spool", "reports",
                 new MigrationProperties.Salesforce(null, null, null, null),
                 new Verify(0.05, false),
+                new MigrationProperties.Transfer(MigrationProperties.TransferMode.AUTO, 1024, 25),
                 new Exclusions(List.of("exe"), 0, List.of()),
                 Map.of("site", "salesforce"), rules, List.of(sources));
     }

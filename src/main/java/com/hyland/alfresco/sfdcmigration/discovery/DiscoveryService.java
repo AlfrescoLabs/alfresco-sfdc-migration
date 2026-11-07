@@ -228,15 +228,16 @@ public class DiscoveryService {
                         .add(str(row.get("LinkedEntityId"))));
 
         for (List<String> docs : Soql.chunks(new ArrayList<>(recordsByDoc.keySet()), BATCH)) {
-            salesforce.query("SELECT Id, ContentDocumentId, Title, FileExtension, ContentSize, Checksum "
+            salesforce.query("SELECT Id, ContentDocumentId, VersionNumber, Title, FileExtension, ContentSize, Checksum "
                     + "FROM ContentVersion WHERE ContentDocumentId IN (" + Soql.idList(docs) + ")", row -> {
                 String docId = str(row.get("ContentDocumentId"));
                 String title = str(row.get("Title"));
                 String ext = str(row.get("FileExtension"));
                 long size = number(row.get("ContentSize"));
+                int version = (int) Math.max(1, parseLong(str(row.get("VersionNumber"))));
                 for (String recordId : recordsByDoc.get(docId)) {
                     result.items().add(new Item(source.name(), recordId, Kind.FILE, str(row.get("Id")), docId,
-                            title, ext, size, str(row.get("Checksum")), skipReason(docId, ext, size)));
+                            version, title, ext, size, str(row.get("Checksum")), skipReason(docId, ext, size)));
                 }
             });
         }
@@ -251,7 +252,7 @@ public class DiscoveryService {
             String ext = dot > 0 ? name.substring(dot + 1) : null;
             long size = number(row.get("BodyLength"));
             result.items().add(new Item(source.name(), str(row.get("ParentId")), Kind.ATTACHMENT, str(row.get("Id")),
-                    null, title, ext, size, null, skipReason(null, ext, size)));
+                    null, 1, title, ext, size, null, skipReason(null, ext, size)));
         });
     }
 
@@ -277,6 +278,15 @@ public class DiscoveryService {
 
     private static long number(Object o) {
         return o instanceof Number n ? n.longValue() : 0L;
+    }
+
+    private static long parseLong(String s) {
+        try {
+            return s == null ? 0L : Long.parseLong(s.trim());
+        }
+        catch (NumberFormatException e) {
+            return 0L;
+        }
     }
 
     private static boolean notBlank(String s) {

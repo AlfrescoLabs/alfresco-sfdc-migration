@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS item (
     kind                TEXT NOT NULL,      -- FILE | ATTACHMENT
     sf_id               TEXT NOT NULL,      -- ContentVersion or Attachment ID
     content_document_id TEXT,
-    title               TEXT,
+    version_number      INTEGER NOT NULL DEFAULT 1,
+    title              TEXT,
     extension           TEXT,
     size_bytes          INTEGER,
     sf_checksum         TEXT,               -- ContentVersion.Checksum (MD5); null for attachments

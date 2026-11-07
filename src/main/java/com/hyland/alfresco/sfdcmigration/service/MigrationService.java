@@ -23,11 +23,24 @@ public class MigrationService {
     private final DiscoveryService discovery;
     private final DryRunReportWriter reportWriter;
     private final LedgerRepository ledger;
+    private final MigrationPipeline pipeline;
 
-    public MigrationService(DiscoveryService discovery, DryRunReportWriter reportWriter, LedgerRepository ledger) {
+    public MigrationService(DiscoveryService discovery, DryRunReportWriter reportWriter, LedgerRepository ledger,
+            MigrationPipeline pipeline) {
         this.discovery = discovery;
         this.reportWriter = reportWriter;
         this.ledger = ledger;
+        this.pipeline = pipeline;
+    }
+
+    /** Discovers from Salesforce and migrates everything not yet verified. */
+    public MigrationPipeline.Summary run() {
+        return pipeline.run();
+    }
+
+    /** Retries failed items and folders from the ledger without rediscovering. */
+    public MigrationPipeline.Summary retryFailed() {
+        return pipeline.retryFailed();
     }
 
     /** Resolves the plan and writes a CSV of what a run would do. Changes nothing in Salesforce, Alfresco or the ledger. */

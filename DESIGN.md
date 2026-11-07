@@ -48,11 +48,20 @@ Download to a spool directory, bounded worker pool, size cap. MD5 is computed wh
 ### Content transfer modes
 Library limits found: `spring-salesforce` `getBlob` and the Alfresco SDK `updateNodeContent` both hold the whole file as a `byte[]`, and the SDK's `createNode` has no multipart upload. Both modes are supported behind a `ContentStore` interface, selected by `migration.transfer.mode`:
 
-- `STREAMING`: Salesforce `downloadBlob(...)` (new in `spring-salesforce`, branch `feature/streaming-blob-download`) writes to the spool; Alfresco content is PUT from the spool with a Spring `RestClient`, no heap limit.
-- `IN_MEMORY`: Salesforce `getBlob(...)` and the SDK `createNode` + `updateNodeContent`. Simple, but bounded by heap.
+- `STREAMING`: Alfresco content is PUT from the spool with a Spring `RestClient`, no heap limit.
+- `IN_MEMORY`: the SDK `createNode` + `updateNodeContent` with the file read into memory. Simple, but bounded by heap.
 - `AUTO` (default): files at or below `migration.transfer.in-memory-max-bytes` use `IN_MEMORY`; larger files use `STREAMING`.
 
-The SDK is still used for folders, node lookup and properties in every mode.
+The mode applies to the Alfresco upload only. Salesforce downloads always stream to the spool with `downloadBlob(...)` (new in `spring-salesforce`), because the spool is on disk anyway and `getBlob` would only add a memory copy. `getBlob` remains available in the library. The SDK is still used for folders, node lookup and properties in every mode.
+
+### Pipeline behaviour
+- Items are processed one at a time (concurrency is a later optimization), ordered so each document's versions upload oldest first. A version waits, without failing, until its earlier versions are in Alfresco.
+- Download: size must equal the Salesforce size, and MD5 must equal `ContentVersion.Checksum` for files. Failures leave no spool file.
+- Upload: the first version creates the node and records its ID in the ledger immediately; later versions upload to the same node as new major versions. After a crash, an existing same-named file with the same size that no ledger item owns is adopted. This can wrongly adopt an unrelated pre-existing file with the same name and size in a record folder.
+- Verify: parent folder, and size when no later version is in Alfresco yet. A sample (`verify.sample-rate`, or all with `verify.deep`) is re-downloaded and its MD5 compared with the downloaded file.
+- A run aborts after `transfer.max-consecutive-failures` failures in a row (default 25), so a broken connection doesn't mark everything failed.
+- Intermediate path folders are created as plain `cm:folder`. Alfresco sites (e.g. `/Company Home/Sites/x`) must already exist.
+- `run` rediscovers then processes everything not VERIFIED/SKIPPED. `retry-failed` skips rediscovery.
 
 ## 4. Ledger and restart (SQLite)
 
