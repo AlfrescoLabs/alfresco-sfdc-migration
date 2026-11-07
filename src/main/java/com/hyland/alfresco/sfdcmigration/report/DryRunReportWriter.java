@@ -62,14 +62,7 @@ public class DryRunReportWriter {
         }
     }
 
-    static String csv(String... values) {
-        return java.util.Arrays.stream(values).map(DryRunReportWriter::cell).collect(Collectors.joining(","));
-    }
-
-    private static String cell(String v) {
-        if (v == null) {
-            return "";
-        }
-        return v.contains(",") || v.contains("\"") || v.contains("\n") ? "\"" + v.replace("\"", "\"\"") + "\"" : v;
+    private static String csv(String... values) {
+        return Csv.row(values);
     }
 }

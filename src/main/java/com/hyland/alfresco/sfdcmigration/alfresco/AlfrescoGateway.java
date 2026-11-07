@@ -34,6 +34,9 @@ public interface AlfrescoGateway {
 
     NodeInfo getNode(String nodeId);
 
+    /** Number of files (not folders) directly in a folder. */
+    long countFiles(String folderId);
+
     /** Streams the node's current content to the stream and returns the byte count. */
     long downloadContent(String nodeId, OutputStream out);
 }

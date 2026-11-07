@@ -24,13 +24,24 @@ public class MigrationService {
     private final DryRunReportWriter reportWriter;
     private final LedgerRepository ledger;
     private final MigrationPipeline pipeline;
+    private final ReconciliationService reconciliation;
 
     public MigrationService(DiscoveryService discovery, DryRunReportWriter reportWriter, LedgerRepository ledger,
-            MigrationPipeline pipeline) {
+            MigrationPipeline pipeline, ReconciliationService reconciliation) {
         this.discovery = discovery;
         this.reportWriter = reportWriter;
         this.ledger = ledger;
         this.pipeline = pipeline;
+        this.reconciliation = reconciliation;
+    }
+
+    /** Compares Salesforce, the ledger and Alfresco per record and writes a CSV. Read-only. */
+    public ReconciliationService.Result reconcile() {
+        return reconciliation.reconcile();
+    }
+
+    public Map<String, Map<ItemState, Long>> statusBySource() {
+        return ledger.countBySourceAndState();
     }
 
     /** Discovers from Salesforce and migrates everything not yet verified. */

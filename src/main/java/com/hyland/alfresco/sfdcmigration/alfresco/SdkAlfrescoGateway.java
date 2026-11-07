@@ -120,6 +120,13 @@ public class SdkAlfrescoGateway implements AlfrescoGateway {
     }
 
     @Override
+    public long countFiles(String folderId) {
+        var list = nodes.listNodeChildren(folderId, 0, 1, null, "(isFile=true)", null, null, null, null)
+                .getBody().getList();
+        return list.getPagination().getTotalItems();
+    }
+
+    @Override
     public long downloadContent(String nodeId, OutputStream out) {
         Long n = rest.get()
                 .uri("/nodes/{id}/content?attachment=true", nodeId)

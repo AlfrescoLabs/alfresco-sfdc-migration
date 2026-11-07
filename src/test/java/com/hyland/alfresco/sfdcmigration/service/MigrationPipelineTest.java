@@ -236,6 +236,10 @@ class MigrationPipelineTest {
 
         public NodeInfo getNode(String nodeId) { return nodes.get(nodeId); }
 
+        public long countFiles(String folderId) {
+            return nodes.values().stream().filter(n -> n.parentId().equals(folderId)).count();
+        }
+
         public long downloadContent(String nodeId, OutputStream out) {
             try {
                 out.write(bytes.get(nodeId));

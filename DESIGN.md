@@ -85,6 +85,7 @@ Spool file removed on `VERIFIED`. Failed items keep spool files for N days. Star
 
 - Per item: Salesforce `ContentVersion.Checksum` (MD5) vs local MD5 of the spooled file, then size, name, parent folder and mime type read back from Alfresco. Alfresco exposes no content hash, so the stronger check is either an optional sampled re-download-and-hash mode, or adding hash exposure to Alfresco (open question).
 - Per run: reconciliation report (CSV) comparing Salesforce counts, ledger counts and an Alfresco query by folder.
+- Reconciliation (`reconcile` command, read-only): a fresh Salesforce discovery, the ledger and a file count of each Alfresco record folder are compared per record. One CSV row per record with a status: `OK`, `NOT_MIGRATED` (in Salesforce scope, not in the ledger), `NOT_IN_SALESFORCE` (in the ledger, no longer selected), `FOLDER_FAILED`, `HAS_FAILURES`, `INCOMPLETE`, `LEDGER_DIFFERS_FROM_SALESFORCE`, `ALFRESCO_MISMATCH` (folder file count differs from nodes the ledger created, or the folder could not be read). It compares counts, not contents; content is covered by per-item and sampled verification. Files added to a record folder by hand show as `ALFRESCO_MISMATCH`.
 - Dry run: discovery plus path/name resolution, no downloads or writes.
 - Legacy Attachments have no checksum from Salesforce, so we only compare the downloaded byte count and local MD5 against Alfresco size.
 

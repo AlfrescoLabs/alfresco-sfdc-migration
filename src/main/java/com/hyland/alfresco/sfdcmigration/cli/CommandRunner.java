@@ -10,7 +10,7 @@ import com.hyland.alfresco.sfdcmigration.service.MigrationPipeline;
 import com.hyland.alfresco.sfdcmigration.service.MigrationService;
 
 /**
- * Dispatches the first non-option argument: status | dry-run | run | retry-failed.
+ * Dispatches the first non-option argument: status | dry-run | run | retry-failed | reconcile.
  */
 @Component
 public class CommandRunner implements ApplicationRunner {
@@ -28,15 +28,31 @@ public class CommandRunner implements ApplicationRunner {
         switch (command) {
             case "status" -> printStatus();
             case "dry-run" -> printDryRun();
+            case "reconcile" -> printReconciliation();
             case "run" -> printSummary(migration.run());
             case "retry-failed" -> printSummary(migration.retryFailed());
             default -> throw new IllegalArgumentException(
-                    "Unknown command '" + command + "'. Use: status | dry-run | run | retry-failed");
+                    "Unknown command '" + command + "'. Use: status | dry-run | run | retry-failed | reconcile");
         }
     }
 
     private void printStatus() {
         migration.status().forEach((state, n) -> System.out.printf("%-11s %d%n", state, n));
+        migration.statusBySource().forEach((source, counts) -> {
+            System.out.printf("%nSource: %s%n", source);
+            counts.forEach((state, n) -> {
+                if (n > 0) {
+                    System.out.printf("  %-11s %d%n", state, n);
+                }
+            });
+        });
+    }
+
+    private void printReconciliation() {
+        var result = migration.reconcile();
+        result.counts().forEach((status, n) -> System.out.printf("%-32s %d%n", status, n));
+        System.out.printf("Report: %s%n", result.report().toAbsolutePath());
+        System.out.println(result.clean() ? "Everything reconciles." : "Differences found. See the report.");
     }
 
     private void printSummary(MigrationPipeline.Summary summary) {

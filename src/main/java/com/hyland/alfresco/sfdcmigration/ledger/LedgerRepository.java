@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -233,6 +234,46 @@ public class LedgerRepository {
                 .list()
                 .forEach(e -> counts.put(e.getKey(), e.getValue()));
         return counts;
+    }
+
+    /** Item counts by state for each plan source. */
+    public Map<String, Map<ItemState, Long>> countBySourceAndState() {
+        Map<String, Map<ItemState, Long>> out = new TreeMap<>();
+        jdbc.sql("SELECT source, state, COUNT(*) FROM item GROUP BY source, state ORDER BY source")
+                .query((rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getLong(3) })
+                .list()
+                .forEach(r -> out.computeIfAbsent((String) r[0], k -> {
+                    Map<ItemState, Long> m = new EnumMap<>(ItemState.class);
+                    for (ItemState s : ItemState.values()) {
+                        m.put(s, 0L);
+                    }
+                    return m;
+                }).put(ItemState.valueOf((String) r[1]), (Long) r[2]));
+        return out;
+    }
+
+    /** Per-record ledger totals used by reconciliation. */
+    public record RecordStats(
+            String recordId, String sobject, String folderPath, String folderNodeId, String folderStatus,
+            long items, long verified, long failed, long pending, long distinctNodes) {
+    }
+
+    /** One row per record in the ledger; items excludes SKIPPED, distinctNodes counts Alfresco nodes created. */
+    public List<RecordStats> recordStats() {
+        return jdbc.sql("""
+                SELECT r.record_id, r.sobject, r.folder_path, r.folder_node_id, r.status,
+                       COALESCE(SUM(CASE WHEN i.state != 'SKIPPED' THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN i.state = 'VERIFIED' THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN i.state = 'FAILED' THEN 1 ELSE 0 END), 0),
+                       COALESCE(SUM(CASE WHEN i.state IN ('DISCOVERED', 'DOWNLOADED', 'UPLOADED') THEN 1 ELSE 0 END), 0),
+                       COUNT(DISTINCT i.alfresco_node_id)
+                  FROM source_record r LEFT JOIN item i ON i.record_id = r.record_id
+                 GROUP BY r.record_id
+                 ORDER BY r.record_id
+                """)
+                .query((rs, n) -> new RecordStats(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getLong(6), rs.getLong(7), rs.getLong(8), rs.getLong(9), rs.getLong(10)))
+                .list();
     }
 
     /** Items that still need work (anything not VERIFIED or SKIPPED). */
