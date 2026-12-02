@@ -9,3 +9,4 @@ spool/
 reports/
 application-local.yml
 *.env
+.vscode/
