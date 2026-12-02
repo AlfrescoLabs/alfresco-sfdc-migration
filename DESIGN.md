@@ -115,7 +115,9 @@ OAuth 2.0 preferred. Current state of `spring-salesforce`: `SalesforceOAuth2Clie
 
 Recommendation: option 1, adding client credentials to `spring-salesforce`. The app must refresh/re-acquire the token on 401 and during long runs. The run-as user needs read access to the selected sObjects, ContentVersion/ContentDocumentLink and Attachment, plus API enabled.
 
-Decisions: Salesforce uses the OAuth 2.0 client credentials flow; we will contribute `grant_type=client_credentials` support to `spring-salesforce` as a prerequisite. Alfresco uses a repository-wide `COLLABORATOR_SERVICE_ACCOUNT` (accepted).
+Decisions: Salesforce uses the OAuth 2.0 client credentials flow. The `grant_type=client_credentials` support and streaming `downloadBlob` we contributed to `spring-salesforce` are released in 3.1.0, which this project depends on. Alfresco uses a repository-wide `COLLABORATOR_SERVICE_ACCOUNT` (accepted).
+
+The access token is revoked when the application exits (failures are logged and ignored), so a finished run leaves no live token. Query page size is left to Salesforce; configurable batch size exists in `spring-salesforce` `develop` (after 3.1.0) and can be added once a release includes it.
 
 ## Open questions
 

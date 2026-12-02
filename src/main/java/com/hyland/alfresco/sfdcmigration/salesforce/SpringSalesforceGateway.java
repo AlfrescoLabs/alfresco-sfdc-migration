@@ -1,11 +1,14 @@
 package com.hyland.alfresco.sfdcmigration.salesforce;
 
 import java.io.OutputStream;
+import jakarta.annotation.PreDestroy;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.salesforce.api.InvalidAuthorizationException;
 import org.springframework.salesforce.api.QueryResult;
 import org.springframework.salesforce.api.ResultItem;
@@ -13,6 +16,7 @@ import org.springframework.salesforce.api.Salesforce;
 import org.springframework.salesforce.connect.AccessGrant;
 import org.springframework.salesforce.connect.SalesforceServiceProvider;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
 
 import com.hyland.alfresco.sfdcmigration.config.MigrationProperties;
 
@@ -26,12 +30,37 @@ public class SpringSalesforceGateway implements SalesforceGateway {
 
     private final MigrationProperties.Salesforce config;
 
+    private static final Logger log = LoggerFactory.getLogger(SpringSalesforceGateway.class);
+
     private SalesforceServiceProvider provider;
     private Salesforce api;
+    private String accessToken;
+    private String instanceUrl;
     private String orgId;
 
     public SpringSalesforceGateway(MigrationProperties properties) {
         this.config = properties.salesforce();
+    }
+
+    /**
+     * Revokes the access token when the application shuts down, so a finished run leaves no live token behind.
+     * Failures are logged, not thrown: the token expires on its own anyway.
+     */
+    @PreDestroy
+    synchronized void revokeToken() {
+        if (accessToken == null) {
+            return;
+        }
+        try {
+            provider.getOAuth2Client().revokeToken(accessToken);
+        }
+        catch (RuntimeException e) {
+            log.warn("Could not revoke the Salesforce access token (it will expire on its own): {}", e.toString());
+        }
+        finally {
+            accessToken = null;
+            api = null;
+        }
     }
 
     @Override
@@ -43,9 +72,9 @@ public class SpringSalesforceGateway implements SalesforceGateway {
     }
 
     @Override
-    public String instanceUrl() {
+    public synchronized String instanceUrl() {
         api(); // ensures authentication has populated the instance URL
-        return provider.getOAuth2Client().getInstanceUrl();
+        return instanceUrl;
     }
 
     @Override
@@ -91,9 +120,20 @@ public class SpringSalesforceGateway implements SalesforceGateway {
         String authorizeUrl = config.tokenUrl().replace(
                 SalesforceServiceProvider.TOKEN_PATH, SalesforceServiceProvider.AUTHORIZE_PATH);
         provider = new SalesforceServiceProvider(config.clientId(), config.clientSecret(), authorizeUrl, config.tokenUrl());
-        AccessGrant grant = provider.getOAuth2Client().clientCredentialsAccess(
-                config.scope() == null || config.scope().isBlank() ? null : config.scope());
-        api = provider.getApi(grant.getAccessToken());
+        AccessGrant grant;
+        try {
+            grant = provider.getOAuth2Client().clientCredentialsAccess(
+                    config.scope() == null || config.scope().isBlank() ? null : config.scope());
+        }
+        catch (HttpStatusCodeException e) {
+            // Token endpoint errors use Spring's default handling; surface Salesforce's own explanation.
+            throw new IllegalStateException("Salesforce token request failed (" + e.getStatusCode() + "): "
+                    + e.getResponseBodyAsString(), e);
+        }
+        accessToken = grant.getAccessToken();
+        instanceUrl = grant.getInstanceUrl();
+        // Pass the instance URL explicitly rather than relying on the OAuth client's shared mutable one.
+        api = provider.getApi(accessToken, instanceUrl);
     }
 
     private <T> T withReauth(Supplier<T> call) {

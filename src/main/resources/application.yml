@@ -27,8 +27,7 @@ migration:
   salesforce:
     client-id: ${SFDC_CLIENT_ID:}
     client-secret: ${SFDC_CLIENT_SECRET:}
-    token-url: ${SFDC_TOKEN_URL:}      # https://<mydomain>.my.salesforce.com/services/oauth2/token
-  transfer:
+    token-url: ${SFDC_TOKEN_URL:}      # https://<mydomain>.my.salesforce.com/services/oauth2/token  transfer:
     mode: AUTO                         # AUTO | STREAMING | IN_MEMORY
     in-memory-max-bytes: 10485760      # AUTO: larger files are streamed
     max-consecutive-failures: 25       # abort the run after this many failures in a row
