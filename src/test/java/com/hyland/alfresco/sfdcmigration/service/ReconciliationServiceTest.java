@@ -55,7 +55,7 @@ class ReconciliationServiceTest {
         public void checkAccess() { throw new UnsupportedOperationException(); }
         public String ensureRecordFolder(String a, String b, String c, String d, String e) { throw new UnsupportedOperationException(); }
         public NodeInfo findChild(String f, String n) { throw new UnsupportedOperationException(); }
-        public NodeInfo createFile(String f, String n) { throw new UnsupportedOperationException(); }
+        public NodeInfo createFile(String f, String n, Path p, String c) { throw new UnsupportedOperationException(); }
         public void uploadContent(String n, String f, Path p, String c, boolean s) { throw new UnsupportedOperationException(); }
         public NodeInfo getNode(String n) { throw new UnsupportedOperationException(); }
         public long downloadContent(String n, OutputStream o) { throw new UnsupportedOperationException(); }

@@ -23,12 +23,16 @@ public interface AlfrescoGateway {
     /** Child of a folder by name, or null. */
     NodeInfo findChild(String folderId, String name);
 
-    /** Creates an empty versioned file node, auto-renaming on a name clash. */
-    NodeInfo createFile(String folderId, String name);
+    /**
+     * Creates a file node with its content in a single request, so the node's first version (1.0) is the
+     * real content. Creating an empty node and then uploading would leave an empty extra version.
+     * Auto-renames on a name clash. Nothing is created if the request fails.
+     */
+    NodeInfo createFile(String folderId, String name, Path file, String comment);
 
     /**
-     * Uploads content as a new major version. Streaming reads from the file instead of holding it in memory.
-     * fileName is the real file name, used to pick the mime type.
+     * Uploads content to an existing node as a new major version. Streaming reads from the file instead of
+     * holding it in memory. fileName is the real file name, used to pick the mime type.
      */
     void uploadContent(String nodeId, String fileName, Path file, String comment, boolean streaming);
 

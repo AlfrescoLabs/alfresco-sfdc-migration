@@ -203,19 +203,24 @@ public class MigrationPipeline {
         if (nodeId == null) {
             nodeId = ledger.previousVersionNodeId(item);
         }
+        String comment = "Migrated from Salesforce " + item.sfId();
         if (nodeId == null) {
-            // A crash after upload but before the ledger update leaves a file we can adopt.
+            // First version of this document. A crash or timeout after Alfresco stored the file but before
+            // the ledger was updated leaves a file we can adopt instead of uploading again.
             NodeInfo existing = alfresco.findChild(item.folderNodeId(), item.fileName());
             if (existing != null && !existing.folder() && existing.sizeBytes() == item.sizeBytes()
                     && !ledger.nodeIdUsed(existing.id())) {
                 ledger.setNodeId(item.id(), existing.id());
                 return existing.id();
             }
-            nodeId = alfresco.createFile(item.folderNodeId(), item.fileName()).id();
+            // Created with its content in one request, so the first Alfresco version is the real content.
+            nodeId = alfresco.createFile(item.folderNodeId(), item.fileName(), file, comment).id();
+            ledger.setNodeId(item.id(), nodeId);
+            return nodeId;
         }
+        // A later version (or a retry onto a node we already own) is a new version of the existing node.
         ledger.setNodeId(item.id(), nodeId);
-        alfresco.uploadContent(nodeId, item.fileName(), file, "Migrated from Salesforce " + item.sfId(),
-                props.transfer().streaming(item.sizeBytes()));
+        alfresco.uploadContent(nodeId, item.fileName(), file, comment, props.transfer().streaming(item.sizeBytes()));
         return nodeId;
     }
 

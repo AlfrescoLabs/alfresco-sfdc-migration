@@ -14,7 +14,9 @@ import org.alfresco.core.handler.NodesApi;
 import org.alfresco.core.model.Node;
 import org.alfresco.core.model.NodeBodyCreate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Component;
@@ -85,11 +87,39 @@ public class SdkAlfrescoGateway implements AlfrescoGateway {
         }
     }
 
+    /**
+     * Multipart create-with-content. The SDK's createNode is JSON only, so this goes through RestClient. The
+     * file is streamed from the spool, not read into memory.
+     */
     @Override
-    public NodeInfo createFile(String folderId, String name) {
-        NodeBodyCreate body = new NodeBodyCreate().name(name).nodeType("cm:content");
-        Node node = nodes.createNode(folderId, body, true, true, true, null, null).getBody().getEntry();
-        return toInfo(node);
+    public NodeInfo createFile(String folderId, String name, Path file, String comment) {
+        LinkedMultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+        // The part's file name picks the mime type; the spool file's own name is only an ID.
+        parts.add("filedata", new FileSystemResource(file) {
+            @Override
+            public String getFilename() {
+                return name;
+            }
+        });
+        parts.add("name", name);
+        parts.add("nodeType", "cm:content");
+        parts.add("autoRename", "true");
+        parts.add("majorVersion", "true");
+        parts.add("comment", comment);
+
+        Map<String, Object> body = rest.post()
+                .uri(u -> u.path("/nodes/{id}/children").queryParam("versioningEnabled", true).build(folderId))
+                .headers(h -> auth(h))
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(parts)
+                .retrieve()
+                .body(new ParameterizedTypeReference<Map<String, Object>>() { });
+        if (body == null || !(body.get("entry") instanceof Map<?, ?> entry) || entry.get("id") == null) {
+            throw new IllegalStateException("Alfresco did not return the created node for '" + name + "'");
+        }
+        long size = entry.get("content") instanceof Map<?, ?> c && c.get("sizeInBytes") instanceof Number n ? n.longValue() : 0L;
+        return new NodeInfo(String.valueOf(entry.get("id")), String.valueOf(entry.get("name")),
+                entry.get("parentId") == null ? folderId : String.valueOf(entry.get("parentId")), size, false, null);
     }
 
     @Override

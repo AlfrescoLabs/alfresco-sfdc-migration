@@ -102,10 +102,13 @@ class MigrationPipelineTest {
         assertThat(alfresco.folders).containsExactly("/Company Home/Sites/x|Acme|001A|00D0|https://sf.example/001A");
         assertThat(alfresco.nodes).hasSize(2); // one node for both versions of the document, one for the attachment
         // Items run attachment first (no document ID), then the document's versions oldest first.
-        // Transfer max is 3 bytes: the 4-byte second version streams, the rest use the SDK path.
-        assertThat(alfresco.uploads).extracting(u -> u.fileName() + ":" + u.streaming())
-                .containsExactly("notes.txt:false", "Contract.pdf:false", "Contract.pdf:true");
+        // The first version of each file is created together with its content; only the document's second
+        // version is an update. Transfer max is 3 bytes, so that 4-byte update streams.
+        assertThat(alfresco.uploads).extracting(u -> u.fileName() + ":" + u.how())
+                .containsExactly("notes.txt:create", "Contract.pdf:create", "Contract.pdf:stream");
         assertThat(alfresco.uploads.get(1).nodeId()).isEqualTo(alfresco.uploads.get(2).nodeId());
+        // Two Salesforce versions give exactly two Alfresco versions: no empty version in front.
+        assertThat(alfresco.versions.values()).containsExactlyInAnyOrder(1, 2);
         assertThat(spoolFiles()).isZero();
     }
 
@@ -124,18 +127,37 @@ class MigrationPipelineTest {
     }
 
     @Test
-    void failedItemsAreRetriedWithoutCreatingDuplicateNodes() throws Exception {
+    void failedItemsAreRetriedAndLeaveNoEmptyOrDuplicateNodes() throws Exception {
         discover(md5("abc"));
         alfresco.failUploads = true;
         var first = pipeline(25).retryFailed();
         assertThat(first.counts().get(ItemState.FAILED)).isEqualTo(2L);    // attachment and v1
         assertThat(first.counts().get(ItemState.DISCOVERED)).isEqualTo(1L); // v2 waits for v1
+        assertThat(alfresco.nodes).isEmpty(); // a failed create leaves nothing behind
 
         alfresco.failUploads = false;
         var second = pipeline(25).retryFailed();
 
         assertThat(second.counts().get(ItemState.VERIFIED)).isEqualTo(3L);
-        assertThat(alfresco.nodes).hasSize(2); // nodes created in the first pass were reused
+        assertThat(alfresco.nodes).hasSize(2);
+        assertThat(alfresco.versions.values()).containsExactlyInAnyOrder(1, 2);
+    }
+
+    @Test
+    void aFileAlreadyStoredByAnEarlierAttemptIsAdoptedNotUploadedAgain() throws Exception {
+        discover(md5("abc"));
+        // Simulate Alfresco having stored v1 while the client never saw the response (for example a timeout).
+        alfresco.nodes.put("node-orphan", new AlfrescoGateway.NodeInfo("node-orphan", "Contract.pdf", "folder-001A", 3, false, null));
+        alfresco.versions.put("node-orphan", 1);
+        alfresco.bytes.put("node-orphan", "abc".getBytes(StandardCharsets.UTF_8));
+
+        var summary = pipeline(25).retryFailed();
+
+        assertThat(summary.counts().get(ItemState.VERIFIED)).isEqualTo(3L);
+        // v1 adopted the existing node; v2 added a version to it, so the document has two versions, not three
+        assertThat(alfresco.versions.get("node-orphan")).isEqualTo(2);
+        assertThat(alfresco.uploads).extracting(u -> u.fileName() + ":" + u.how())
+                .containsExactly("notes.txt:create", "Contract.pdf:stream");
     }
 
     @Test
@@ -185,13 +207,15 @@ class MigrationPipelineTest {
         }
     }
 
-    record Upload(String nodeId, String fileName, boolean streaming) {
+    /** how is "create" (first version, with content), "stream" or "memory" (new version of an existing node). */
+    record Upload(String nodeId, String fileName, String how) {
     }
 
     static class FakeAlfresco implements AlfrescoGateway {
         final List<String> folders = new ArrayList<>();
         final Map<String, NodeInfo> nodes = new HashMap<>();
         final Map<String, byte[]> bytes = new HashMap<>();
+        final Map<String, Integer> versions = new HashMap<>();
         final List<Upload> uploads = new ArrayList<>();
         boolean failUploads;
         boolean conflictingFolder;
@@ -210,12 +234,23 @@ class MigrationPipelineTest {
             return nodes.values().stream().filter(n -> n.parentId().equals(folderId) && n.name().equals(name)).findFirst().orElse(null);
         }
 
-        public NodeInfo createFile(String folderId, String name) {
-            String id = "node-" + (nodes.size() + 1);
-            var info = new NodeInfo(id, name, folderId, 0, false, null);
-            nodes.put(id, info);
-            bytes.put(id, new byte[0]);
-            return info;
+        public NodeInfo createFile(String folderId, String name, Path file, String comment) {
+            if (failUploads) {
+                throw new IllegalStateException("alfresco down"); // nothing is created
+            }
+            try {
+                byte[] b = Files.readAllBytes(file);
+                String id = "node-" + (nodes.size() + 1);
+                var info = new NodeInfo(id, name, folderId, b.length, false, null);
+                nodes.put(id, info);
+                bytes.put(id, b);
+                versions.put(id, 1);
+                uploads.add(new Upload(id, name, "create"));
+                return info;
+            }
+            catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
         }
 
         public void uploadContent(String nodeId, String fileName, Path file, String comment, boolean streaming) {
@@ -227,7 +262,8 @@ class MigrationPipelineTest {
                 bytes.put(nodeId, b);
                 var old = nodes.get(nodeId);
                 nodes.put(nodeId, new NodeInfo(nodeId, old.name(), old.parentId(), b.length, false, null));
-                uploads.add(new Upload(nodeId, fileName, streaming));
+                versions.merge(nodeId, 1, Integer::sum);
+                uploads.add(new Upload(nodeId, fileName, streaming ? "stream" : "memory"));
             }
             catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
