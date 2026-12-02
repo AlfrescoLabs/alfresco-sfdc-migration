@@ -37,18 +37,21 @@ public class DryRunReportWriter {
                 .collect(Collectors.toMap(f -> f.source() + "|" + f.recordId(), Function.identity(), (a, b) -> a));
 
         List<String> lines = new ArrayList<>();
-        lines.add("action,reason,source,sobject,record_id,kind,folder_path,file_name,size_bytes,sf_id");
+        lines.add("action,reason,source,sobject,record_id,kind,folder_path,file_name,size_bytes,sf_id,"
+                + "content_document_id,version");
         for (Item i : result.items()) {
             Folder f = folderByRecord.get(i.source() + "|" + i.recordId());
             lines.add(csv(i.skipped() ? "SKIP" : "MIGRATE", i.skipReason(), i.source(),
                     f == null ? null : f.sobject(), i.recordId(), i.kind().name(),
-                    f == null ? null : f.folderPath(), i.fileName(), String.valueOf(i.sizeBytes()), i.sfId()));
+                    f == null ? null : f.folderPath(), i.fileName(), String.valueOf(i.sizeBytes()), i.sfId(),
+                    i.contentDocumentId(), String.valueOf(i.versionNumber())));
         }
         for (var f : result.failures()) {
-            lines.add(csv("FAIL", f.reason(), f.source(), f.sobject(), f.recordId(), null, null, null, null, null));
+            lines.add(csv("FAIL", f.reason(), f.source(), f.sobject(), f.recordId(), null, null, null, null, null,
+                    null, null));
         }
         for (String id : result.excludedRecordIds()) {
-            lines.add(csv("EXCLUDED", "EXCLUDE_IDS", null, null, id, null, null, null, null, null));
+            lines.add(csv("EXCLUDED", "EXCLUDE_IDS", null, null, id, null, null, null, null, null, null, null));
         }
 
         try {

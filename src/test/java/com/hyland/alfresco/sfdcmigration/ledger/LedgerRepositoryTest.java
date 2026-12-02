@@ -78,6 +78,27 @@ class LedgerRepositoryTest {
     }
 
     @Test
+    void runsLeftRunningAreMarkedInterruptedButFinishedRunsAreNot() {
+        var ds = new DriverManagerDataSource("jdbc:sqlite:" + dir.resolve("ledger.db"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc = JdbcClient.create(ds);
+        var ledger = new LedgerRepository(jdbc, new TransactionTemplate(new DataSourceTransactionManager(ds)));
+        long finished = ledger.startRun("RUN");
+        ledger.finishRun(finished, "COMPLETED");
+        long killed = ledger.startRun("RUN");
+
+        assertThat(ledger.markInterruptedRuns()).isEqualTo(1);
+
+        assertThat(jdbc.sql("SELECT status FROM run WHERE id = ?").param(finished).query(String.class).single())
+                .isEqualTo("COMPLETED");
+        assertThat(jdbc.sql("SELECT status FROM run WHERE id = ?").param(killed).query(String.class).single())
+                .isEqualTo("INTERRUPTED");
+        assertThat(jdbc.sql("SELECT finished_at FROM run WHERE id = ?").param(killed).query(String.class).single())
+                .isNotNull();
+        assertThat(ledger.markInterruptedRuns()).isZero();
+    }
+
+    @Test
     void versionHelpersFollowDocumentOrder() {
         LedgerRepository ledger = newLedger();
         var r = new DiscoveryResult();

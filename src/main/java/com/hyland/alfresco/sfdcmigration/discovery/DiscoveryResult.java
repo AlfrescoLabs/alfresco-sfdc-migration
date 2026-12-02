@@ -23,8 +23,11 @@ public record DiscoveryResult(
             String source, String recordId, Kind kind, String sfId, String contentDocumentId,
             int versionNumber, String title, String extension, long sizeBytes, String sfChecksum, String skipReason) {
 
+        /** The Alfresco file name: title plus extension, with characters Alfresco rejects replaced by '_'. */
         public String fileName() {
-            return extension == null || extension.isBlank() ? title : title + "." + extension;
+            String raw = extension == null || extension.isBlank() ? title : title + "." + extension;
+            String name = NameSanitizer.sanitize(raw);
+            return name == null ? sfId : name;
         }
 
         public boolean skipped() {

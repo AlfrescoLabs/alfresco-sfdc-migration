@@ -71,6 +71,10 @@ public class MigrationPipeline {
 
     private Summary execute(String mode, boolean rediscover) {
         alfresco.checkAccess();
+        int interrupted = ledger.markInterruptedRuns();
+        if (interrupted > 0) {
+            log.info("Marked {} earlier run(s) as INTERRUPTED", interrupted);
+        }
         long runId = ledger.startRun(mode);
         boolean aborted;
         try {

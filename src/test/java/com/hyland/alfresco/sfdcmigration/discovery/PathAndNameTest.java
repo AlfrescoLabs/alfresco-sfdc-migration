@@ -35,6 +35,20 @@ class PathAndNameTest {
     }
 
     @Test
+    void fileNamesWithCharactersAlfrescoRejectsAreSanitized() {
+        var withColon = new DiscoveryResult.Item("s", "001A", DiscoveryResult.Kind.FILE, "068X", null, 1,
+                "ti:me", "diff", 1, null, null);
+        var noExtension = new DiscoveryResult.Item("s", "001A", DiscoveryResult.Kind.FILE, "068Y", null, 1,
+                "notes", null, 1, null, null);
+        var unusable = new DiscoveryResult.Item("s", "001A", DiscoveryResult.Kind.FILE, "068Z", null, 1,
+                "..", null, 1, null, null);
+
+        assertThat(withColon.fileName()).isEqualTo("ti_me.diff");
+        assertThat(noExtension.fileName()).isEqualTo("notes");
+        assertThat(unusable.fileName()).isEqualTo("068Z"); // nothing usable left: fall back to the Salesforce ID
+    }
+
+    @Test
     void sanitizeReplacesIllegalCharactersAndTrims() {
         assertThat(NameSanitizer.sanitize("Acme/East: \"HQ\"? ")).isEqualTo("Acme_East_ _HQ__");
         assertThat(NameSanitizer.sanitize("name. ")).isEqualTo("name");

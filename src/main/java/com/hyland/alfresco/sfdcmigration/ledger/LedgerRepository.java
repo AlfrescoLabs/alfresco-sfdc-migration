@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hyland.alfresco.sfdcmigration.discovery.DiscoveryResult;
+import com.hyland.alfresco.sfdcmigration.discovery.NameSanitizer;
 
 /** SQLite-backed ledger: the single source of truth for what has been migrated. */
 @Repository
@@ -28,8 +29,11 @@ public class LedgerRepository {
             String title, String extension, long sizeBytes, String sfChecksum, String localMd5,
             String alfrescoNodeId, ItemState state, String folderNodeId) {
 
+        /** The Alfresco file name: title plus extension, with characters Alfresco rejects replaced by '_'. */
         public String fileName() {
-            return extension == null || extension.isBlank() ? title : title + "." + extension;
+            String raw = extension == null || extension.isBlank() ? title : title + "." + extension;
+            String name = NameSanitizer.sanitize(raw);
+            return name == null ? sfId : name;
         }
     }
 
@@ -283,6 +287,16 @@ public class LedgerRepository {
     }
 
     // ---- runs ------------------------------------------------------------------------------
+
+    /**
+     * Marks runs still RUNNING as INTERRUPTED. Call before starting a run: a run that is still RUNNING
+     * at that point was killed (for example with Ctrl+C) and could not record its own end. Assumes only
+     * one run at a time.
+     */
+    public int markInterruptedRuns() {
+        return jdbc.sql("UPDATE run SET status = 'INTERRUPTED', finished_at = ? WHERE status = 'RUNNING'")
+                .params(Instant.now().toString()).update();
+    }
 
     public long startRun(String mode) {
         return jdbc.sql("INSERT INTO run (mode, status, started_at) VALUES (?, 'RUNNING', ?) RETURNING id")
