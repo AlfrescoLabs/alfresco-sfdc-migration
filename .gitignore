@@ -8,3 +8,4 @@ target/
 spool/
 reports/
 application-local.yml
+*.env
