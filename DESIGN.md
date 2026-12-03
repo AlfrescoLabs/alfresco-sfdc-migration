@@ -205,11 +205,86 @@ The tool uses the OAuth 2.0 client credentials flow, which suits an unattended b
 
 The gateway signs in on first use, so commands that never read Salesforce (`status`) need no credentials. It signs in again once if a call is rejected as unauthorized. It revokes the access token when the application exits. A failed revocation is logged and ignored.
 
+## Planned: Concurrency and API Limits
+
+This section describes work that is decided but not built. Today the pipeline processes one item at a time and does not check Salesforce API limits.
+
+### Why One Process
+
+Running several instances against one ledger is unsafe. Each instance reads the whole to-do list and nothing claims an item, so two instances can create the same file twice. A second instance also deletes the first one's partial downloads during its startup cleanup, marks the first one's run as `INTERRUPTED`, and races to create the same folders. Parallelism therefore lives inside one process, and a lock stops a second instance on the same ledger (see [Single-Instance Lock](#single-instance-lock)).
+
+### Work Units and Workers
+
+- A **unit** is one document in one record, with all its versions. A worker processes a unit's versions in order. Each Attachment is a unit of one.
+- Different units run in parallel on a fixed pool of `migration.concurrency.workers` threads. The default is 4.
+- One dispatcher thread reads the to-do list and submits units. A single dispatcher replaces any need to claim items in the database.
+- Record folders are still created first and one at a time, which avoids folder creation races.
+- The consecutive-failure counter is shared across workers. When it reaches the limit, the dispatcher stops submitting units, and the workers finish the units already running.
+- On Ctrl+C, the dispatcher stops, in-flight units get a bounded time to finish, and unfinished items keep their stored state.
+- When a call is rejected as unauthorized, one thread signs in again and the others reuse the new token. Today each failing thread would request its own token.
+
+Configuration:
+
+```yaml
+migration:
+  concurrency:
+    workers: 4                  # units processed in parallel
+    salesforce-downloads: 4     # at most this many Salesforce downloads at once (not above workers)
+  salesforce:
+    api:
+      warn-at-percent: 75       # log a warning at this share of the daily API limit
+      stop-at-percent: 90       # stop cleanly at this share
+      min-remaining: 0          # optional floor: stop when fewer calls than this remain
+```
+
+### Ledger and Spool
+
+The connection pool stays at one connection. Each ledger write is short compared with a transfer, so workers wait briefly. Enabling SQLite WAL mode and a busy timeout protects against lock errors. Spool files are named by item ID, so workers never share one. Spool usage grows to about the number of workers times the largest file, so an optional free-space check is planned.
+
+### Single-Instance Lock
+
+A lock file next to the ledger (`<ledger-file>.lock`) is held for the life of `run` and `retry-failed`. A second instance on the same ledger stops at once with a message. Instances on different ledgers, spool directories and report directories remain safe, provided their records do not overlap and their shared parent folders already exist.
+
+### Salesforce API Limits
+
+Two limits matter. The **daily API request limit** counts every call. The **concurrent long-running request limit** is about 25 per org, and a download that takes more than 20 seconds counts against it.
+
+1. **Estimate.** After discovery, `dry-run` and `run` estimate the calls needed: the discovery queries plus one download per item still to migrate. They read `/limits` once and print the estimate next to the remaining daily requests. `run` refuses to start when the estimate does not fit within the remaining requests, unless the plan is narrowed.
+2. **Guard.** Before each Salesforce call, the tool reads daily usage from the `Sforce-Limit-Info` header that `spring-salesforce` records on every response. It costs no extra call. At `warn-at-percent` it logs a warning. At `stop-at-percent`, or when fewer than `min-remaining` calls remain, the run stops cleanly: workers finish in-flight units, the run is marked `STOPPED_API_LIMIT`, and the next `run` continues from the ledger.
+3. **Limit responses.** On `RateLimitExceededException` (HTTP 429, 503 or `REQUEST_LIMIT_EXCEEDED`), the tool reads `/limits` again.
+   - If the daily limit is nearly used up, the run stops as in step 2.
+   - Otherwise the cause is the concurrent request limit or a temporary condition. All workers pause with an exponential backoff and jitter, the working concurrency is reduced, and the item is retried. The item is not marked `FAILED` while retries remain.
+4. **Separate download cap.** `salesforce-downloads` limits parallel Salesforce downloads independently of the worker count.
+5. **Usage report.** The run summary prints the number of Salesforce calls used.
+
+### Alfresco Retries
+
+Alfresco has no published request limit. A 502, 503 or 504 response, or a connection error, is retried with the same backoff code before the item is marked `FAILED`. A retried first-version upload is safe because of [adoption](#adoption-after-a-failure).
+
+### Build Order
+
+1. Make the pipeline thread-safe: a per-unit processing method, the single-instance lock, single sign-in on 401, WAL mode.
+2. Add the worker pool, the shared failure breaker and graceful shutdown.
+3. Add the API-limit estimate, guard and backoff, and the `STOPPED_API_LIMIT` run state.
+4. Add Alfresco transient-error retry.
+5. Add tests, update the README, and measure throughput at 1, 2, 4 and 8 workers against a sandbox.
+
+Tests use fake gateways with latches to prove parallelism and per-document ordering. They also cover the abort and stop paths, the limit guard, backoff and the single sign-in.
+
+### Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Many files created at once in one Alfresco folder can cause database contention. | Measure with the sandbox. If it appears, add an option to make one record folder the unit instead of one document. |
+| `Sforce-Limit-Info` reports usage after the fact, so several in-flight calls can overshoot the stop threshold slightly. | The stop threshold sits below the true limit, and `min-remaining` adds a floor. |
+| The ledger is still a single-writer SQLite file. | Short writes, WAL mode and a busy timeout. A different store is a later option. |
+
 ## Known Limitations and Future Work
 
 | Item | Detail |
 | --- | --- |
-| Sequential processing | Items run one at a time. Concurrency is the largest remaining speed improvement. |
+| Sequential processing | Items run one at a time. Concurrency, with API limit checks, is planned. See [Planned: Concurrency and API Limits](#planned-concurrency-and-api-limits). |
+| No API limit checks | The tool does not read Salesforce limits today. It stops only when Salesforce rejects calls. |
 | Incremental discovery | `modified-since` and the `watermark` table exist but are not applied. Each `run` rediscovers everything. The ledger makes this safe. |
 | Query page size | Page size is left to Salesforce. A configurable batch size exists in `spring-salesforce` `develop` and needs a release that includes it. |
 | Transient errors | A 502, 503 or 504 on upload fails the item, and `retry-failed` recovers it. Automatic retry with backoff is not implemented. |
