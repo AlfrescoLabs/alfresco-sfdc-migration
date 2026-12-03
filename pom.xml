@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 Hyland Software, Inc. and its affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
@@ -16,12 +31,21 @@
   <name>alfresco-sfdc-migration</name>
   <description>Migrates Salesforce files into Alfresco</description>
 
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
   <properties>
     <java.version>21</java.version>
     <!-- 3.1.0 includes client credentials (clientCredentialsAccess) and downloadBlob -->
     <spring-salesforce.version>3.1.0</spring-salesforce.version>
     <alfresco-java-sdk.version>7.3.3</alfresco-java-sdk.version>
     <sqlite-jdbc.version>3.50.3.0</sqlite-jdbc.version>
+    <apache-rat-plugin.version>0.16.1</apache-rat-plugin.version>
   </properties>
 
   <dependencies>
@@ -64,6 +88,41 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <!-- Fails the build when a file lacks an approved license header -->
+        <groupId>org.apache.rat</groupId>
+        <artifactId>apache-rat-plugin</artifactId>
+        <version>${apache-rat-plugin.version}</version>
+        <configuration>
+          <excludes>
+            <exclude>target/**</exclude>
+            <exclude>LICENSE</exclude>
+            <exclude>*.md</exclude>
+            <exclude>.gitignore</exclude>
+            <exclude>.git/**</exclude>
+            <exclude>.idea/**</exclude>
+            <exclude>.vscode/**</exclude>
+            <exclude>.DS_Store</exclude>
+            <exclude>*.iml</exclude>
+            <exclude>*.db</exclude>
+            <exclude>*.db-wal</exclude>
+            <exclude>*.db-shm</exclude>
+            <exclude>spool/**</exclude>
+            <exclude>reports/**</exclude>
+            <exclude>application-local.yml</exclude>
+            <exclude>*.env</exclude>
+          </excludes>
+        </configuration>
+        <executions>
+          <execution>
+            <id>license-check</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
