@@ -124,6 +124,7 @@
           <excludes>
             <exclude>target/**</exclude>
             <exclude>LICENSE</exclude>
+            <exclude>AUTHORS</exclude>
             <exclude>*.md</exclude>
             <exclude>.gitignore</exclude>
             <exclude>.git/**</exclude>

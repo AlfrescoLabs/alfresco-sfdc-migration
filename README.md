@@ -6,6 +6,8 @@ The tool never modifies Salesforce. It can be stopped and started again at any p
 
 This document explains how to build and use the tool. For how it works internally, see [DESIGN.md](DESIGN.md).
 
+*__NOTE:__ This is not a supported utility. You assume all risk if you use it.*
+
 ## Contents
 
 - [How It Works](#how-it-works)
