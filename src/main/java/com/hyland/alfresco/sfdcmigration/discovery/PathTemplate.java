@@ -24,45 +24,47 @@ import java.util.regex.Pattern;
 /** A folder path with {placeholders}, resolved per record. */
 public final class PathTemplate {
 
-    private static final Pattern TOKEN = Pattern.compile("\\{([^{}]+)}");
+  private static final Pattern TOKEN = Pattern.compile("\\{([^{}]+)}");
 
-    private final String template;
+  private final String template;
 
-    public PathTemplate(String template) {
-        if (template == null || !template.startsWith("/")) {
-            throw new IllegalArgumentException("Path template must start at the repository root with '/': " + template);
-        }
-        this.template = template;
+  public PathTemplate(String template) {
+    if (template == null || !template.startsWith("/")) {
+      throw new IllegalArgumentException(
+          "Path template must start at the repository root with '/': " + template);
     }
+    this.template = template;
+  }
 
-    public Set<String> placeholders() {
-        Set<String> names = new LinkedHashSet<>();
-        Matcher m = TOKEN.matcher(template);
-        while (m.find()) {
-            names.add(m.group(1));
-        }
-        return names;
+  public Set<String> placeholders() {
+    Set<String> names = new LinkedHashSet<>();
+    Matcher m = TOKEN.matcher(template);
+    while (m.find()) {
+      names.add(m.group(1));
     }
+    return names;
+  }
 
-    /**
-     * Substitutes every placeholder. A null/blank value, or a value that is not a legal folder name
-     * (including one containing '/'), fails resolution; nothing is silently replaced.
-     */
-    public String resolve(Function<String, String> lookup) {
-        Matcher m = TOKEN.matcher(template);
-        StringBuilder out = new StringBuilder();
-        while (m.find()) {
-            String key = m.group(1);
-            String value = lookup.apply(key);
-            if (value == null || value.isBlank()) {
-                throw new PathResolutionException("Placeholder {" + key + "} has no value");
-            }
-            if (!NameSanitizer.isValidSegment(value)) {
-                throw new PathResolutionException("Placeholder {" + key + "} value '" + value + "' is not a valid folder name");
-            }
-            m.appendReplacement(out, Matcher.quoteReplacement(value));
-        }
-        m.appendTail(out);
-        return out.toString();
+  /**
+   * Substitutes every placeholder. A null/blank value, or a value that is not a legal folder name
+   * (including one containing '/'), fails resolution; nothing is silently replaced.
+   */
+  public String resolve(Function<String, String> lookup) {
+    Matcher m = TOKEN.matcher(template);
+    StringBuilder out = new StringBuilder();
+    while (m.find()) {
+      String key = m.group(1);
+      String value = lookup.apply(key);
+      if (value == null || value.isBlank()) {
+        throw new PathResolutionException("Placeholder {" + key + "} has no value");
+      }
+      if (!NameSanitizer.isValidSegment(value)) {
+        throw new PathResolutionException(
+            "Placeholder {" + key + "} value '" + value + "' is not a valid folder name");
+      }
+      m.appendReplacement(out, Matcher.quoteReplacement(value));
     }
+    m.appendTail(out);
+    return out.toString();
+  }
 }

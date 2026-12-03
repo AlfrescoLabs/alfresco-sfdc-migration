@@ -46,6 +46,8 @@
     <alfresco-java-sdk.version>7.3.3</alfresco-java-sdk.version>
     <sqlite-jdbc.version>3.50.3.0</sqlite-jdbc.version>
     <apache-rat-plugin.version>0.16.1</apache-rat-plugin.version>
+    <spotless-maven-plugin.version>2.46.1</spotless-maven-plugin.version>
+    <google-java-format.version>1.28.0</google-java-format.version>
   </properties>
 
   <dependencies>
@@ -88,6 +90,30 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <!-- Google Java Format. Fix with: mvn spotless:apply -->
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>${spotless-maven-plugin.version}</version>
+        <configuration>
+          <java>
+            <googleJavaFormat>
+              <version>${google-java-format.version}</version>
+              <style>GOOGLE</style>
+            </googleJavaFormat>
+            <removeUnusedImports/>
+          </java>
+        </configuration>
+        <executions>
+          <execution>
+            <id>spotless-check</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <!-- Fails the build when a file lacks an approved license header -->

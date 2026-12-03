@@ -19,44 +19,47 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** Guards for values inlined into SOQL. Plan-level where clauses are trusted config; everything else is validated. */
+/**
+ * Guards for values inlined into SOQL. Plan-level where clauses are trusted config; everything else
+ * is validated.
+ */
 final class Soql {
 
-    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*");
-    private static final Pattern ID = Pattern.compile("[A-Za-z0-9]{15}([A-Za-z0-9]{3})?");
+  private static final Pattern IDENTIFIER =
+      Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*");
+  private static final Pattern ID = Pattern.compile("[A-Za-z0-9]{15}([A-Za-z0-9]{3})?");
 
-    private Soql() {
-    }
+  private Soql() {}
 
-    static String identifier(String s) {
-        if (s == null || !IDENTIFIER.matcher(s).matches()) {
-            throw new IllegalArgumentException("Not a valid Salesforce identifier: " + s);
-        }
-        return s;
+  static String identifier(String s) {
+    if (s == null || !IDENTIFIER.matcher(s).matches()) {
+      throw new IllegalArgumentException("Not a valid Salesforce identifier: " + s);
     }
+    return s;
+  }
 
-    static String id(String s) {
-        if (s == null || !ID.matcher(s).matches()) {
-            throw new IllegalArgumentException("Not a valid Salesforce ID: " + s);
-        }
-        return s;
+  static String id(String s) {
+    if (s == null || !ID.matcher(s).matches()) {
+      throw new IllegalArgumentException("Not a valid Salesforce ID: " + s);
     }
+    return s;
+  }
 
-    /** 'a','b','c' for use inside IN (...). */
-    static String idList(List<String> ids) {
-        return String.join(",", ids.stream().map(i -> "'" + id(i) + "'").toList());
-    }
+  /** 'a','b','c' for use inside IN (...). */
+  static String idList(List<String> ids) {
+    return String.join(",", ids.stream().map(i -> "'" + id(i) + "'").toList());
+  }
 
-    /** Salesforce IDs compare equal on their first 15 characters. */
-    static String normalize(String id) {
-        return id.length() > 15 ? id.substring(0, 15) : id;
-    }
+  /** Salesforce IDs compare equal on their first 15 characters. */
+  static String normalize(String id) {
+    return id.length() > 15 ? id.substring(0, 15) : id;
+  }
 
-    static <T> List<List<T>> chunks(List<T> list, int size) {
-        List<List<T>> out = new ArrayList<>();
-        for (int i = 0; i < list.size(); i += size) {
-            out.add(list.subList(i, Math.min(list.size(), i + size)));
-        }
-        return out;
+  static <T> List<List<T>> chunks(List<T> list, int size) {
+    List<List<T>> out = new ArrayList<>();
+    for (int i = 0; i < list.size(); i += size) {
+      out.add(list.subList(i, Math.min(list.size(), i + size)));
     }
+    return out;
+  }
 }

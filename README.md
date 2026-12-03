@@ -378,6 +378,12 @@ mvn test
 
 The tests use fake gateways and a temporary SQLite ledger. They cover discovery and path resolution, the pipeline (versions, retries, adoption, aborting), reconciliation, and the ledger.
 
+Java code follows Google Java Format, enforced by Spotless. `mvn verify` fails if a file is not formatted. To format all files:
+
+```
+mvn spotless:apply
+```
+
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE). Copyright Hyland Software, Inc. and its affiliates. Every source file carries the license header. The Apache RAT plugin checks this during `mvn verify` and fails the build if a header is missing. To run only the check:

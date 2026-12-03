@@ -23,7 +23,8 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 @ConfigurationPropertiesScan
 public class SfdcMigrationApplication {
 
-    public static void main(String[] args) {
-        System.exit(SpringApplication.exit(SpringApplication.run(SfdcMigrationApplication.class, args)));
-    }
+  public static void main(String[] args) {
+    System.exit(
+        SpringApplication.exit(SpringApplication.run(SfdcMigrationApplication.class, args)));
+  }
 }
